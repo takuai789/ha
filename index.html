@@ -48,11 +48,12 @@
   .sleep .skip { border: 0; background: none; color: rgba(255,255,255,.55); font-size: 12px; margin-top: 6px; padding: 4px 0; cursor: pointer; }
 
   /* のんだ記録 */
-  .amounts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
+  .amounts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
   .amounts button { border: 0; border-radius: 12px; padding: 10px 0 8px; background: var(--crema-soft); color: var(--brew); font-weight: 900; font-size: 16px; cursor: pointer; line-height: 1.1; }
   .amounts button small { display: block; font-size: 10px; font-weight: 700; opacity: .65; }
   .amounts button.on { background: var(--brew); color: #fff; }
-  .amounts button.wide { font-size: 13px; }
+  .amounts button { font-size: 12px; font-weight: 700; padding: 9px 0 7px; }
+  .amounts button b { display: inline; font-size: 20px; font-weight: 900; margin-left: 1px; }
   .cups { display: flex; justify-content: center; gap: 3px; height: 26px; align-items: flex-end; margin: 14px 0 4px; }
   .cups i { width: 12px; border-radius: 0 0 4px 4px; background: var(--crema); }
   .cups i.e { background: rgba(42,33,27,.06); }
@@ -148,13 +149,20 @@
 <script>
 (() => {
   'use strict';
-  const APP_VERSION = '1.0.0';
+  const APP_VERSION = '1.1.0';
   const DB_NAME = 'hostis-db', PREF = 'hostis.prefs';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
-  const AMOUNTS = [50, 100, 150, 200, 250, 300, 350, 400, 450, 500];   // 500 は「500ml以上」
-  const mlLabel = (ml) => ml >= 500 ? '500ml以上' : `${ml}ml`;
+  // 量は100mlきざみの6段階（band 1〜6）。v1.0の50mlきざみの記録（ml）も段階に読みかえる
+  const BANDS = [1, 2, 3, 4, 5, 6];
+  const BAND_LABEL = { 1: '〜100ml', 2: '100〜200ml', 3: '200〜300ml', 4: '300〜400ml', 5: '400〜500ml', 6: '500ml以上' };
+  const BAND_BTN = { 1: ['0〜', '100'], 2: ['100〜', '200'], 3: ['200〜', '300'], 4: ['300〜', '400'], 5: ['400〜', '500'], 6: ['500', '以上'] };
+  const BAND_MID = { 1: 50, 2: 150, 3: 250, 4: 350, 5: 450, 6: 550 };   // 合計の目安に使う量
+  const OLD_ML = [50, 100, 150, 200, 250, 300, 350, 400, 450, 500];
+  const bandOf = (x) => x.band || (x.ml >= 500 ? 6 : Math.max(1, Math.ceil(x.ml / 100)));
+  const mlOf = (x) => x.band ? BAND_MID[x.band] : x.ml;
+  const mlLabel = (b) => BAND_LABEL[b];
 
   // ---------- 日付 ----------
   // 夜中（0〜4時）に飲んだ分は前の日の夜の睡眠に効くので、前日あつかいにする
@@ -192,8 +200,8 @@
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const drinksOf = (date) => drinks.filter(x => x.date === date).sort((a, b) => lateMin(a.time) - lateMin(b.time));
   const sleepOf = (date) => sleeps.find(x => x.date === date);
-  const totalML = (list) => list.reduce((s, x) => s + x.ml, 0);
-  const totalLabel = (list) => `${totalML(list)}ml${list.some(x => x.ml >= 500) ? '以上' : ''}`;
+  const totalML = (list) => list.reduce((s, x) => s + mlOf(x), 0);
+  const totalLabel = (list) => `約${totalML(list)}ml`;
 
   // ---------- 分析 ----------
   // 1日 = 飲んだもの（その日）＋ その夜の睡眠スコア
@@ -215,9 +223,9 @@
   ];
   const AMT_BUCKETS = [
     { l: '0ml', f: d => d.total === 0 },
-    { l: '〜200ml', f: d => d.total > 0 && d.total <= 200 },
-    { l: '250〜400ml', f: d => d.total > 200 && d.total <= 400 },
-    { l: '450ml〜', f: d => d.total > 400 },
+    { l: '約200mlまで', f: d => d.total > 0 && d.total <= 200 },
+    { l: '約400mlまで', f: d => d.total > 200 && d.total <= 400 },
+    { l: 'それ以上', f: d => d.total > 400 },
   ];
   // 境目さがし：その時刻以降に飲んだ日と、それより前で切り上げた日（飲まない日を含む）のスコア差がいちばん大きい時刻
   function findLine(ds) {
@@ -232,7 +240,7 @@
   }
 
   // ---------- 画面 ----------
-  let view = 'rec', amt = 200, curTime = nowHM(), day = 'today', open = false, histAll = false;
+  let view = 'rec', amt = 2, curTime = nowHM(), day = 'today', open = false, histAll = false;
   $('seg').onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; view = b.dataset.v; $('seg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); render(); };
   function render() { view === 'rec' ? renderRec() : renderAna(); }
 
@@ -245,18 +253,18 @@
       <div class="card sleep"><div class="k">おはようございます</div>
         <h3>昨夜（${md(y)}）の睡眠スコア<small>0〜100</small></h3>
         <div class="score-row"><input id="scoreIn" type="number" inputmode="numeric" min="0" max="100" placeholder="—"><button id="scoreBtn">記録</button></div>
-        <div class="drinks-of">${yList.length ? `この日のコーヒー：${yList.map(x => `${hmShow(x.time)} ${mlLabel(x.ml)}`).join('・')}` : 'この日はコーヒーの記録なし（飲まなかった日として残ります）'}</div>
+        <div class="drinks-of">${yList.length ? `この日のコーヒー：${yList.map(x => `${hmShow(x.time)} ${mlLabel(bandOf(x))}`).join('・')}` : 'この日はコーヒーの記録なし（飲まなかった日として残ります）'}</div>
         <button class="skip" id="skipBtn">この日は記録しない</button>
       </div>` : '';
     const list = drinksOf(day === 'today' ? t : y);
-    const cups = Math.min(10, amt / 50);
+    const cups = amt;
     const todayList = drinksOf(t);
     const lateH = prefs.late;
     $('view').innerHTML = `${sleepHTML}
       <div class="card">
         <div class="k">飲んだ量</div>
-        <div class="amounts" id="amts">${AMOUNTS.map(a => `<button data-a="${a}" class="${amt === a ? 'on' : ''} ${a >= 500 ? 'wide' : ''}">${a >= 500 ? '500〜' : a}<small>${a >= 500 ? '以上' : 'ml'}</small></button>`).join('')}</div>
-        <div class="cups" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<i class="${i < cups ? '' : 'e'}" style="height:${10 + i * 1.6}px"></i>`).join('')}</div>
+        <div class="amounts" id="amts">${BANDS.map(a => `<button data-a="${a}" class="${amt === a ? 'on' : ''}">${BAND_BTN[a][0]}<b>${BAND_BTN[a][1]}</b><small>ml</small></button>`).join('')}</div>
+        <div class="cups" aria-hidden="true">${Array.from({ length: 6 }, (_, i) => `<i class="${i < cups ? '' : 'e'}" style="height:${10 + i * 3}px"></i>`).join('')}</div>
         <button class="go-btn" id="nowBtn">いま飲んだ<small>${mlLabel(amt)} を現在の時刻で記録</small></button>
         <button class="more-link" id="openBtn">${open ? '− とじる' : '時刻を指定する・昨日の分を入れる ›'}</button>
         ${open ? `<div class="detail">
@@ -266,7 +274,7 @@
         </div>` : ''}
       </div>
       <div class="card today-list"><div class="k">今日のコーヒー</div>
-        ${todayList.length ? todayList.map(x => `<div class="row" data-id="${x.id}"><span class="tm">${hmShow(x.time)}</span><span class="ml">${mlLabel(x.ml)}</span>${lateMin(x.time) >= lateH * 60 ? `<span class="late">${lateH}時以降</span>` : ''}</div>`).join('')
+        ${todayList.length ? todayList.map(x => `<div class="row" data-id="${x.id}"><span class="tm">${hmShow(x.time)}</span><span class="ml">${mlLabel(bandOf(x))}</span>${lateMin(x.time) >= lateH * 60 ? `<span class="late">${lateH}時以降</span>` : ''}</div>`).join('')
           + `<div class="sum"><span>${todayList.length}杯</span><span>合計 <b>${totalLabel(todayList)}</b>・最後 <b>${hmShow(todayList[todayList.length - 1].time)}</b></span></div>`
           : '<div class="empty-msg">今日はまだ飲んでいません</div>'}
       </div>`;
@@ -281,7 +289,7 @@
     }
     $('amts').onclick = (e) => { const b = e.target.closest('[data-a]'); if (!b) return; amt = +b.dataset.a; renderRec(); };
     const addDrink = async (date, time) => {
-      await put('drinks', { id: uid(), date, time, ml: amt, createdAt: Date.now() });
+      await put('drinks', { id: uid(), date, time, band: amt, createdAt: Date.now() });
       await loadAll(); open = false; day = 'today'; renderRec();
       toast(`${hmShow(time)} ${mlLabel(amt)} を記録しました`);
     };
@@ -329,17 +337,17 @@
 
   function openDrink(x) {
     if (!x) return;
-    let a = x.ml;
+    let a = bandOf(x);
     openSheet(`<div class="sh-h"><b>記録を直す</b><button id="cl">閉じる</button></div>
       <div class="field"><label>日付</label><input type="date" id="dDate" value="${x.date}"></div>
       <div class="field"><label>飲んだ時刻</label><input type="time" id="dTime" value="${x.time}"></div>
       <div class="lbl">量</div>
-      <div class="amounts" id="dA">${AMOUNTS.map(v => `<button data-a="${v}" class="${a === v ? 'on' : ''}">${v >= 500 ? '500〜' : v}<small>${v >= 500 ? '以上' : 'ml'}</small></button>`).join('')}</div>
+      <div class="amounts" id="dA">${BANDS.map(v => `<button data-a="${v}" class="${a === v ? 'on' : ''}">${BAND_BTN[v][0]}<b>${BAND_BTN[v][1]}</b><small>ml</small></button>`).join('')}</div>
       <button class="save" id="dSave">保存する</button>
       <button class="sub-btn danger" id="dDel">この記録を消す</button>`);
     $('cl').onclick = closeSheet;
     $('dA').onclick = (e) => { const b = e.target.closest('[data-a]'); if (!b) return; a = +b.dataset.a; $('dA').querySelectorAll('button').forEach(z => z.classList.toggle('on', z === b)); };
-    $('dSave').onclick = async () => { const d = $('dDate').value, tm = $('dTime').value; if (!d || !tm) { toast('日付と時刻を入れてください'); return; } await put('drinks', { ...x, date: d, time: tm, ml: a }); await loadAll(); closeSheet(); render(); toast('直しました'); };
+    $('dSave').onclick = async () => { const d = $('dDate').value, tm = $('dTime').value; if (!d || !tm) { toast('日付と時刻を入れてください'); return; } const { ml, ...rest } = x; await put('drinks', { ...rest, date: d, time: tm, band: a }); await loadAll(); closeSheet(); render(); toast('直しました'); };
     $('dDel').onclick = async () => { if (!confirm(`${md(x.date)} ${hmShow(x.time)} の記録を消しますか？`)) return; await del('drinks', x.id); await loadAll(); closeSheet(); render(); toast('消しました'); };
   }
 
@@ -348,7 +356,7 @@
     openSheet(`<div class="sh-h"><b>${md(date)}</b><button id="cl">閉じる</button></div>
       <div class="field"><label>その夜の睡眠スコア</label><input type="number" inputmode="numeric" id="ySc" value="${s && !s.skip ? s.score : ''}" placeholder="—"></div>
       <div class="lbl">この日のコーヒー（タップで直す）</div>
-      <div class="card today-list" style="margin-top:0">${list.length ? list.map(x => `<div class="row" data-id="${x.id}"><span class="tm">${hmShow(x.time)}</span><span class="ml">${mlLabel(x.ml)}</span></div>`).join('') : '<div class="empty-msg">記録なし</div>'}</div>
+      <div class="card today-list" style="margin-top:0">${list.length ? list.map(x => `<div class="row" data-id="${x.id}"><span class="tm">${hmShow(x.time)}</span><span class="ml">${mlLabel(bandOf(x))}</span></div>`).join('') : '<div class="empty-msg">記録なし</div>'}</div>
       <button class="save" id="ySave">スコアを保存</button>
       <button class="sub-btn danger" id="yDel">この日のスコアを消す</button>`);
     $('cl').onclick = closeSheet;
@@ -379,11 +387,11 @@
       try {
         const j = JSON.parse(await f.text());
         if (!j || j.app !== 'hostis') { toast('このアプリのバックアップではありません'); return; }
-        const okD = (x) => x && typeof x.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && /^\d{2}:\d{2}$/.test(x.time) && AMOUNTS.includes(x.ml);
+        const okD = (x) => x && typeof x.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && /^\d{2}:\d{2}$/.test(x.time) && (BANDS.includes(x.band) || OLD_ML.includes(x.ml));
         const okS = (x) => x && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && (x.skip === true || (Number.isInteger(x.score) && x.score >= 0 && x.score <= 100));
         let n = 0;
         // 同じ記録はそのまま上書き（取りこんだ側を採用）、ない記録は足す
-        for (const x of (j.drinks || []).filter(okD)) { await put('drinks', { id: x.id, date: x.date, time: x.time, ml: x.ml, createdAt: x.createdAt || Date.now() }); n++; }
+        for (const x of (j.drinks || []).filter(okD)) { await put('drinks', BANDS.includes(x.band) ? { id: x.id, date: x.date, time: x.time, band: x.band, createdAt: x.createdAt || Date.now() } : { id: x.id, date: x.date, time: x.time, ml: x.ml, createdAt: x.createdAt || Date.now() }); n++; }
         for (const x of (j.sleeps || []).filter(okS)) { await put('sleep', x.skip ? { date: x.date, skip: true, updatedAt: x.updatedAt || Date.now() } : { date: x.date, score: x.score, updatedAt: x.updatedAt || Date.now() }); n++; }
         await loadAll(); closeSheet(); render(); toast(`${n}件を取りこみました`);
       } catch (_) { toast('読みこめませんでした'); }

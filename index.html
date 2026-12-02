@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hostis an Amicus?</title>
+<meta name="theme-color" content="#F6F1EA">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="HA">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%233B2A20'/%3E%3Cpath d='M15 27h28v9a12 12 0 0 1-12 12h-4a12 12 0 0 1-12-12z' fill='%23F6F1EA'/%3E%3Cpath d='M43 30h3a5 5 0 0 1 0 10h-3' fill='none' stroke='%23F6F1EA' stroke-width='3.4'/%3E%3Ctext x='29' y='22' font-family='Georgia,serif' font-size='17' font-weight='700' fill='%23E9B872' text-anchor='middle'%3E%3F%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Cormorant+Garamond:ital,wght@1,600;1,700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #F6F1EA; --card: #FFFFFF; --ink: #2A211B; --sub: #7A6E66; --faint: #B2A79F; --sep: rgba(42,33,27,.08);
+    --brew: #3B2A20; --crema: #E9B872; --crema-soft: #F8ECD9;
+    --amicus: #2E9E6A; --amicus-s: #E2F3EA; --hostis: #D9483B; --hostis-s: #FBE6E3;
+    --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif; }
+  body { padding-bottom: calc(28px + var(--safe-b)); -webkit-user-select: none; user-select: none; }
+  button { font: inherit; color: inherit; }
+  .nav { position: sticky; top: 0; z-index: 5; height: calc(54px + var(--safe-t)); padding: var(--safe-t) 10px 0; display: flex; align-items: center; justify-content: flex-end; background: rgba(246,241,234,.92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  .nav .title { position: absolute; left: 0; right: 0; bottom: 0; height: 54px; line-height: 54px; text-align: center; font-family: 'Cormorant Garamond', Georgia, serif; font-style: italic; font-weight: 700; font-size: 23px; color: var(--brew); pointer-events: none; }
+  .nav .title b { color: var(--hostis); font-weight: 700; } .nav .title i { color: var(--amicus); font-style: italic; }
+  .icon-btn { width: 44px; height: 44px; border: 0; background: none; display: grid; place-items: center; color: var(--ink); cursor: pointer; }
+  main { max-width: 520px; margin: 0 auto; padding: 0 16px; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; background: rgba(42,33,27,.06); border-radius: 12px; padding: 3px; margin: 4px 0; }
+  .seg button { border: 0; background: none; padding: 9px 0; border-radius: 9px; font-weight: 700; font-size: 14px; color: var(--sub); cursor: pointer; }
+  .seg button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .card { background: var(--card); border-radius: 18px; padding: 16px; margin-top: 12px; }
+  .k { font-size: 12.5px; font-weight: 700; color: var(--sub); }
+
+  /* 睡眠スコア */
+  .sleep { background: var(--brew); color: #fff; }
+  .sleep .k { color: rgba(255,255,255,.65); }
+  .sleep h3 { margin: 4px 0 0; font-size: 17px; font-weight: 900; }
+  .sleep h3 small { font-size: 12px; font-weight: 500; opacity: .7; margin-left: 6px; }
+  .score-row { display: flex; gap: 8px; margin-top: 12px; }
+  .score-row input { flex: 1; min-width: 0; border: 0; border-radius: 14px; padding: 10px 14px; font: inherit; font-size: 30px; font-weight: 900; text-align: center; color: var(--ink); background: #fff; outline: none; -webkit-user-select: text; user-select: text; }
+  .score-row button { border: 0; border-radius: 14px; padding: 0 20px; background: var(--crema); color: var(--brew); font-weight: 900; font-size: 16px; cursor: pointer; }
+  .sleep .drinks-of { font-size: 12px; opacity: .75; margin-top: 8px; }
+  .sleep .skip { border: 0; background: none; color: rgba(255,255,255,.55); font-size: 12px; margin-top: 6px; padding: 4px 0; cursor: pointer; }
+
+  /* のんだ記録 */
+  .amounts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
+  .amounts button { border: 0; border-radius: 12px; padding: 10px 0 8px; background: var(--crema-soft); color: var(--brew); font-weight: 900; font-size: 16px; cursor: pointer; line-height: 1.1; }
+  .amounts button small { display: block; font-size: 10px; font-weight: 700; opacity: .65; }
+  .amounts button.on { background: var(--brew); color: #fff; }
+  .amounts button.wide { font-size: 13px; }
+  .cups { display: flex; justify-content: center; gap: 3px; height: 26px; align-items: flex-end; margin: 14px 0 4px; }
+  .cups i { width: 12px; border-radius: 0 0 4px 4px; background: var(--crema); }
+  .cups i.e { background: rgba(42,33,27,.06); }
+  .go-btn { display: block; width: 100%; margin-top: 12px; border: 0; border-radius: 16px; padding: 17px 12px 13px; background: var(--brew); color: #fff; font-size: 21px; font-weight: 900; cursor: pointer; box-shadow: 0 6px 16px rgba(59,42,32,.22); }
+  .go-btn small { display: block; font-size: 11.5px; font-weight: 700; opacity: .75; margin-top: 3px; }
+  .go-btn:active { transform: scale(.98); }
+  .go-btn.sub { background: var(--crema-soft); color: var(--brew); box-shadow: none; font-size: 17px; padding: 13px 10px 10px; }
+  .more-link { display: block; margin: 12px auto 0; border: 0; background: none; color: var(--sub); font-size: 13px; font-weight: 700; cursor: pointer; }
+  .detail { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--sep); }
+  .rec-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .day2 { display: inline-grid; grid-template-columns: 1fr 1fr; background: rgba(42,33,27,.06); border-radius: 999px; padding: 3px; }
+  .day2 button { border: 0; background: none; border-radius: 999px; padding: 5px 13px; font-size: 13px; font-weight: 700; color: var(--sub); cursor: pointer; }
+  .day2 button.on { background: var(--ink); color: #fff; }
+  .timebox { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 14px 0 6px; }
+  .timebox .adj { width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(42,33,27,.06); font-size: 14px; font-weight: 900; cursor: pointer; }
+  .tmwrap { position: relative; display: block; min-width: 140px; text-align: center; cursor: pointer; }
+  #tmShow { font-size: 42px; font-weight: 900; line-height: 1.1; border-bottom: 2px dashed rgba(42,33,27,.15); }
+  .tmwrap input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; font-size: 16px; }
+
+  .today-list .row, .hist .row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--sep); cursor: pointer; }
+  .today-list .row:last-child, .hist .row:last-child { border-bottom: 0; }
+  .today-list .tm { font-size: 17px; font-weight: 900; width: 64px; }
+  .today-list .ml { flex: 1; font-weight: 700; }
+  .today-list .late { font-size: 11px; font-weight: 700; color: var(--hostis); background: var(--hostis-s); border-radius: 999px; padding: 2px 8px; }
+  .sum { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--sub); padding-top: 10px; }
+  .sum b { color: var(--ink); }
+
+  /* ぶんせき */
+  .verdict { color: #fff; }
+  .verdict.h { background: linear-gradient(150deg, #C93A2E, #E2614F); }
+  .verdict.a { background: linear-gradient(150deg, #23845A, #37B07A); }
+  .verdict.n { background: var(--brew); }
+  .verdict .k { color: rgba(255,255,255,.75); }
+  .verdict .big { font-size: 24px; font-weight: 900; margin-top: 4px; line-height: 1.35; }
+  .verdict .why { font-size: 12.5px; opacity: .9; margin-top: 8px; line-height: 1.6; }
+  .bk { display: grid; grid-template-columns: 82px 1fr 64px; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--sep); }
+  .bk:last-child { border-bottom: 0; }
+  .bk .l { font-size: 13px; font-weight: 700; }
+  .bk .bar { height: 14px; border-radius: 7px; background: rgba(42,33,27,.05); overflow: hidden; }
+  .bk .bar i { display: block; height: 100%; border-radius: 7px; background: var(--crema); }
+  .bk .bar i.lo { background: var(--hostis); } .bk .bar i.hi { background: var(--amicus); }
+  .bk .v { text-align: right; font-size: 13px; font-weight: 900; }
+  .bk .v small { display: block; font-size: 10.5px; color: var(--sub); font-weight: 500; }
+  .note { font-size: 12px; color: var(--sub); line-height: 1.6; margin-top: 10px; }
+  .hist .d { font-size: 12.5px; color: var(--sub); width: 70px; }
+  .hist .info { flex: 1; font-size: 13px; }
+  .hist .info small { display: block; font-size: 11px; color: var(--sub); }
+  .sc { font-size: 17px; font-weight: 900; min-width: 46px; text-align: right; }
+  .sc.lo { color: var(--hostis); } .sc.hi { color: var(--amicus); } .sc.none { color: var(--faint); font-size: 12px; font-weight: 700; }
+  .empty-msg { text-align: center; color: var(--sub); font-size: 13.5px; line-height: 1.8; padding: 18px 8px; }
+  .more-btn { display: block; width: 100%; border: 0; background: none; color: var(--brew); font-weight: 700; font-size: 13px; padding: 10px 0 0; cursor: pointer; }
+
+  /* シート */
+  .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.3); opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 20; }
+  .scrim.on { opacity: 1; pointer-events: auto; }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; max-width: 560px; margin: 0 auto; background: var(--bg); border-radius: 20px 20px 0 0; padding: 8px 16px calc(20px + var(--safe-b)); max-height: 88vh; overflow-y: auto; transform: translateY(105%); transition: transform .3s cubic-bezier(.2,.8,.2,1), visibility 0s .3s; visibility: hidden; }
+  .sheet.on { transform: none; visibility: visible; transition: transform .3s cubic-bezier(.2,.8,.2,1); }
+  .grab { width: 38px; height: 5px; border-radius: 3px; background: rgba(0,0,0,.15); margin: 0 auto 8px; }
+  .sh-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .sh-h b { font-size: 17px; font-weight: 900; }
+  .sh-h button { border: 0; background: none; font-weight: 700; color: var(--brew); padding: 8px 4px; cursor: pointer; }
+  .field { background: var(--card); border-radius: 12px; display: flex; align-items: center; padding: 0 14px; min-height: 50px; margin-top: 8px; }
+  .field label { font-size: 14px; flex: 1; }
+  .field input { border: 0; outline: 0; background: none; font: inherit; font-size: 16px; font-weight: 700; color: var(--ink); text-align: right; -webkit-user-select: text; user-select: text; }
+  .lbl { font-size: 12.5px; font-weight: 700; color: var(--sub); margin: 16px 2px 6px; }
+  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .opts button { border: 0; border-radius: 12px; padding: 12px; background: var(--card); font-weight: 700; cursor: pointer; box-shadow: inset 0 0 0 1.5px var(--sep); }
+  .opts button.on { background: var(--ink); color: #fff; box-shadow: none; }
+  .save { display: block; width: 100%; margin-top: 18px; border: 0; border-radius: 14px; padding: 15px; background: var(--brew); color: #fff; font-weight: 900; font-size: 16px; cursor: pointer; }
+  .sub-btn { display: block; width: 100%; margin-top: 10px; border: 0; border-radius: 14px; padding: 13px; background: var(--card); font-weight: 700; font-size: 14px; cursor: pointer; }
+  .sub-btn.danger { color: #D33A2C; }
+  .about { font-size: 12.5px; color: var(--sub); line-height: 1.7; margin-top: 4px; }
+  .ver { text-align: center; font-size: 11.5px; color: var(--faint); margin-top: 18px; }
+  .toast { position: fixed; left: 50%; bottom: calc(28px + var(--safe-b)); transform: translate(-50%, 20px); background: rgba(42,33,27,.94); color: #fff; font-size: 13.5px; font-weight: 700; padding: 10px 16px; border-radius: 12px; opacity: 0; pointer-events: none; transition: .25s; z-index: 40; white-space: nowrap; }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
+  #updateBanner { display: none; position: fixed; left: 16px; right: 16px; bottom: calc(16px + var(--safe-b)); z-index: 30; background: var(--brew); color: #fff; border-radius: 14px; padding: 13px 16px; font-weight: 700; font-size: 14px; justify-content: center; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="nav">
+  <div class="title"><b>Hostis</b> an <i>Amicus</i>?</div>
+  <button class="icon-btn" id="setBtn" aria-label="設定"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</div>
+<main>
+  <div class="seg" id="seg"><button data-v="rec" class="on">きろく</button><button data-v="ana">ぶんせき</button></div>
+  <div id="view"></div>
+</main>
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet"></div>
+<div class="toast" id="toast"></div>
+<div id="updateBanner">新しいバージョンがあります。タップで更新</div>
+
+<script>
+(() => {
+  'use strict';
+  const APP_VERSION = '1.0.0';
+  const DB_NAME = 'hostis-db', PREF = 'hostis.prefs';
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const WD = ['日', '月', '火', '水', '木', '金', '土'];
+  const AMOUNTS = [50, 100, 150, 200, 250, 300, 350, 400, 450, 500];   // 500 は「500ml以上」
+  const mlLabel = (ml) => ml >= 500 ? '500ml以上' : `${ml}ml`;
+
+  // ---------- 日付 ----------
+  // 夜中（0〜4時）に飲んだ分は前の日の夜の睡眠に効くので、前日あつかいにする
+  const DAY_START = 4;
+  const pad = (n) => String(n).padStart(2, '0');
+  const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const addDays = (s, n) => { const [y, m, d] = s.split('-').map(Number); const dt = new Date(y, m - 1, d + n); return iso(dt); };
+  const logicalToday = () => { const d = new Date(); if (d.getHours() < DAY_START) d.setDate(d.getDate() - 1); return iso(d); };
+  const nowHM = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const toMin = (hm) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+  const lateMin = (hm) => { const m = toMin(hm); return m < DAY_START * 60 ? m + 1440 : m; };   // 深夜は24時以降として比べる
+  const hmShow = (hm) => { const [h, m] = hm.split(':').map(Number); return `${h}:${pad(m)}`; };
+  const md = (s) => { const [y, m, d] = s.split('-').map(Number); return `${m}/${d}（${WD[new Date(y, m - 1, d).getDay()]}）`; };
+
+  // ---------- 保存 ----------
+  let db = null, drinks = [], sleeps = [];
+  let prefs = { late: 15 };   // この時刻以降は「遅め」として目印をつける
+  try { const p = JSON.parse(localStorage.getItem(PREF) || 'null'); if (p && Number.isInteger(p.late)) prefs = p; } catch (_) {}
+  const savePrefs = () => { try { localStorage.setItem(PREF, JSON.stringify(prefs)); } catch (_) {} };
+  function openDB() {
+    return new Promise((res, rej) => {
+      const q = indexedDB.open(DB_NAME, 1);
+      q.onupgradeneeded = () => {
+        const d = q.result;
+        if (!d.objectStoreNames.contains('drinks')) d.createObjectStore('drinks', { keyPath: 'id' });
+        if (!d.objectStoreNames.contains('sleep')) d.createObjectStore('sleep', { keyPath: 'date' });
+      };
+      q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error);
+    });
+  }
+  const getAll = (st) => new Promise((res) => { try { const r = db.transaction(st).objectStore(st).getAll(); r.onsuccess = () => res(r.result || []); r.onerror = () => res([]); } catch (_) { res([]); } });
+  const put = (st, v) => new Promise((res) => { try { const t = db.transaction(st, 'readwrite'); t.objectStore(st).put(v); t.oncomplete = () => res(true); t.onerror = () => res(false); } catch (_) { res(false); } });
+  const del = (st, k) => new Promise((res) => { try { const t = db.transaction(st, 'readwrite'); t.objectStore(st).delete(k); t.oncomplete = () => res(true); t.onerror = () => res(false); } catch (_) { res(false); } });
+  const loadAll = async () => { drinks = await getAll('drinks'); sleeps = await getAll('sleep'); };
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const drinksOf = (date) => drinks.filter(x => x.date === date).sort((a, b) => lateMin(a.time) - lateMin(b.time));
+  const sleepOf = (date) => sleeps.find(x => x.date === date);
+  const totalML = (list) => list.reduce((s, x) => s + x.ml, 0);
+  const totalLabel = (list) => `${totalML(list)}ml${list.some(x => x.ml >= 500) ? '以上' : ''}`;
+
+  // ---------- 分析 ----------
+  // 1日 = 飲んだもの（その日）＋ その夜の睡眠スコア
+  function days() {
+    return sleeps.filter(s => !s.skip && Number.isFinite(s.score)).map(s => {
+      const list = drinksOf(s.date);
+      return { date: s.date, score: s.score, list, total: totalML(list), last: list.length ? list[list.length - 1].time : null };
+    }).sort((a, b) => (a.date < b.date ? 1 : -1));
+  }
+  const avg = (arr) => arr.length ? arr.reduce((s, x) => s + x.score, 0) / arr.length : null;
+  // 最後に飲んだ時刻の区切り
+  const BUCKETS = [
+    { k: 'none', l: '飲まない', f: d => !d.last },
+    { k: 'b12', l: '〜12時', f: d => d.last && lateMin(d.last) < 12 * 60 },
+    { k: 'b14', l: '12〜14時', f: d => d.last && lateMin(d.last) >= 12 * 60 && lateMin(d.last) < 14 * 60 },
+    { k: 'b16', l: '14〜16時', f: d => d.last && lateMin(d.last) >= 14 * 60 && lateMin(d.last) < 16 * 60 },
+    { k: 'b18', l: '16〜18時', f: d => d.last && lateMin(d.last) >= 16 * 60 && lateMin(d.last) < 18 * 60 },
+    { k: 'b24', l: '18時〜', f: d => d.last && lateMin(d.last) >= 18 * 60 },
+  ];
+  const AMT_BUCKETS = [
+    { l: '0ml', f: d => d.total === 0 },
+    { l: '〜200ml', f: d => d.total > 0 && d.total <= 200 },
+    { l: '250〜400ml', f: d => d.total > 200 && d.total <= 400 },
+    { l: '450ml〜', f: d => d.total > 400 },
+  ];
+  // 境目さがし：その時刻以降に飲んだ日と、それより前で切り上げた日（飲まない日を含む）のスコア差がいちばん大きい時刻
+  function findLine(ds) {
+    let best = null;
+    for (const h of [12, 13, 14, 15, 16, 17, 18, 19, 20]) {
+      const after = ds.filter(d => d.last && lateMin(d.last) >= h * 60), before = ds.filter(d => !d.last || lateMin(d.last) < h * 60);
+      if (after.length < 2 || before.length < 2) continue;
+      const diff = avg(before) - avg(after);
+      if (!best || diff > best.diff) best = { h, diff, a: avg(after), b: avg(before), na: after.length, nb: before.length };
+    }
+    return best;
+  }
+
+  // ---------- 画面 ----------
+  let view = 'rec', amt = 200, curTime = nowHM(), day = 'today', open = false, histAll = false;
+  $('seg').onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; view = b.dataset.v; $('seg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); render(); };
+  function render() { view === 'rec' ? renderRec() : renderAna(); }
+
+  function renderRec() {
+    const t = logicalToday(), y = addDays(t, -1);
+    // 昨夜の睡眠スコアがまだなら、いちばん上に出す（コーヒーを飲んでいない日も記録できる）
+    const needSleep = !sleepOf(y) && (drinksOf(y).length || sleeps.length || drinks.length);
+    const yList = drinksOf(y);
+    const sleepHTML = needSleep ? `
+      <div class="card sleep"><div class="k">おはようございます</div>
+        <h3>昨夜（${md(y)}）の睡眠スコア<small>0〜100</small></h3>
+        <div class="score-row"><input id="scoreIn" type="number" inputmode="numeric" min="0" max="100" placeholder="—"><button id="scoreBtn">記録</button></div>
+        <div class="drinks-of">${yList.length ? `この日のコーヒー：${yList.map(x => `${hmShow(x.time)} ${mlLabel(x.ml)}`).join('・')}` : 'この日はコーヒーの記録なし（飲まなかった日として残ります）'}</div>
+        <button class="skip" id="skipBtn">この日は記録しない</button>
+      </div>` : '';
+    const list = drinksOf(day === 'today' ? t : y);
+    const cups = Math.min(10, amt / 50);
+    const todayList = drinksOf(t);
+    const lateH = prefs.late;
+    $('view').innerHTML = `${sleepHTML}
+      <div class="card">
+        <div class="k">飲んだ量</div>
+        <div class="amounts" id="amts">${AMOUNTS.map(a => `<button data-a="${a}" class="${amt === a ? 'on' : ''} ${a >= 500 ? 'wide' : ''}">${a >= 500 ? '500〜' : a}<small>${a >= 500 ? '以上' : 'ml'}</small></button>`).join('')}</div>
+        <div class="cups" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<i class="${i < cups ? '' : 'e'}" style="height:${10 + i * 1.6}px"></i>`).join('')}</div>
+        <button class="go-btn" id="nowBtn">いま飲んだ<small>${mlLabel(amt)} を現在の時刻で記録</small></button>
+        <button class="more-link" id="openBtn">${open ? '− とじる' : '時刻を指定する・昨日の分を入れる ›'}</button>
+        ${open ? `<div class="detail">
+          <div class="rec-top"><span class="k">飲んだ時刻</span><span class="day2" id="day2"><button data-d="today" class="${day === 'today' ? 'on' : ''}">今日</button><button data-d="yest" class="${day === 'yest' ? 'on' : ''}">昨日</button></span></div>
+          <div class="timebox"><button class="adj" data-adj="-15">−15</button><label class="tmwrap"><span id="tmShow">${hmShow(curTime)}</span><input type="time" id="tm" value="${curTime}" aria-label="飲んだ時刻"></label><button class="adj" data-adj="15">＋15</button></div>
+          <button class="go-btn sub" id="goBtn">この時刻で記録<small id="goTime">${day === 'today' ? '今日' : '昨日'} ${hmShow(curTime)}・${mlLabel(amt)}</small></button>
+        </div>` : ''}
+      </div>
+      <div class="card today-list"><div class="k">今日のコーヒー</div>
+        ${todayList.length ? todayList.map(x => `<div class="row" data-id="${x.id}"><span class="tm">${hmShow(x.time)}</span><span class="ml">${mlLabel(x.ml)}</span>${lateMin(x.time) >= lateH * 60 ? `<span class="late">${lateH}時以降</span>` : ''}</div>`).join('')
+          + `<div class="sum"><span>${todayList.length}杯</span><span>合計 <b>${totalLabel(todayList)}</b>・最後 <b>${hmShow(todayList[todayList.length - 1].time)}</b></span></div>`
+          : '<div class="empty-msg">今日はまだ飲んでいません</div>'}
+      </div>`;
+    const sb = $('scoreBtn');
+    if (sb) {
+      sb.onclick = async () => {
+        const v = parseInt($('scoreIn').value, 10);
+        if (!(v >= 0 && v <= 100)) { toast('0〜100で入れてください'); return; }
+        await put('sleep', { date: y, score: v, updatedAt: Date.now() }); await loadAll(); render(); toast(`${md(y)}の睡眠スコア ${v} を記録しました`);
+      };
+      $('skipBtn').onclick = async () => { await put('sleep', { date: y, skip: true, updatedAt: Date.now() }); await loadAll(); render(); };
+    }
+    $('amts').onclick = (e) => { const b = e.target.closest('[data-a]'); if (!b) return; amt = +b.dataset.a; renderRec(); };
+    const addDrink = async (date, time) => {
+      await put('drinks', { id: uid(), date, time, ml: amt, createdAt: Date.now() });
+      await loadAll(); open = false; day = 'today'; renderRec();
+      toast(`${hmShow(time)} ${mlLabel(amt)} を記録しました`);
+    };
+    $('nowBtn').onclick = () => addDrink(logicalToday(), nowHM());
+    $('openBtn').onclick = () => { open = !open; curTime = nowHM(); day = 'today'; renderRec(); };
+    if (open) {
+      const setT = (tm) => { curTime = tm; $('tm').value = tm; $('tmShow').textContent = hmShow(tm); $('goTime').textContent = `${day === 'today' ? '今日' : '昨日'} ${hmShow(tm)}・${mlLabel(amt)}`; };
+      $('tm').onchange = $('tm').oninput = () => { if ($('tm').value) setT($('tm').value); };
+      $('view').querySelectorAll('[data-adj]').forEach(b => b.onclick = () => { const m = (toMin($('tm').value || curTime) + +b.dataset.adj + 1440) % 1440; setT(`${pad(Math.floor(m / 60))}:${pad(m % 60)}`); });
+      $('day2').onclick = (e) => { const b = e.target.closest('[data-d]'); if (!b) return; day = b.dataset.d; renderRec(); };
+      $('goBtn').onclick = () => addDrink(day === 'today' ? t : y, $('tm').value || curTime);
+    }
+    $('view').querySelectorAll('.today-list .row').forEach(r => r.onclick = () => openDrink(drinks.find(x => x.id === r.dataset.id)));
+  }
+
+  function renderAna() {
+    const ds = days();
+    if (ds.length < 1) { $('view').innerHTML = `<div class="card verdict n"><div class="k">判定</div><div class="big">まだ材料がありません</div><div class="why">コーヒーを記録して、次の朝に睡眠スコアを入れてください。数日ぶんたまると、カフェインが敵か味方かが見えてきます。</div></div>`; return; }
+    const line = findLine(ds), all = avg(ds);
+    let verdict;
+    if (line && line.diff >= 5) verdict = `<div class="card verdict h"><div class="k">判定：Hostis（敵）</div><div class="big">${line.h}時以降のコーヒーは<br>敵かもしれません</div>
+      <div class="why">${line.h}時以降に飲んだ日は平均 <b>${Math.round(line.a)}点</b>（${line.na}日）、それより前に切り上げた日・飲まない日は平均 <b>${Math.round(line.b)}点</b>（${line.nb}日）。差は ${Math.round(line.diff)}点です。</div></div>`;
+    else if (line) verdict = `<div class="card verdict a"><div class="k">判定：Amicus（味方）</div><div class="big">いまのところ<br>大きな差は出ていません</div>
+      <div class="why">いちばん差が出た区切りでも、${line.h}時以降に飲んだ日は平均 ${Math.round(line.a)}点、それより前は ${Math.round(line.b)}点（差 ${Math.round(line.diff)}点）です。</div></div>`;
+    else verdict = `<div class="card verdict n"><div class="k">判定</div><div class="big">もう少し記録をためましょう</div><div class="why">「遅めに飲んだ日」と「早めに切り上げた日」がそれぞれ2日以上たまると、境目の時刻が出ます。いまの平均は ${Math.round(all)}点（${ds.length}日）。</div></div>`;
+    const bars = (defs) => defs.map(b => { const g = ds.filter(b.f); if (!g.length) return ''; const a = avg(g); const cls = a < all - 4 ? 'lo' : a > all + 4 ? 'hi' : '';
+      return `<div class="bk"><span class="l">${b.l}</span><div class="bar"><i class="${cls}" style="width:${Math.max(4, a)}%"></i></div><span class="v">${Math.round(a)}点<small>${g.length}日</small></span></div>`; }).join('');
+    const shown = histAll ? ds : ds.slice(0, 10);
+    $('view').innerHTML = verdict + `
+      <div class="card"><div class="k">最後に飲んだ時刻と、その夜の睡眠スコア（平均）</div>${bars(BUCKETS)}
+        <div class="note">緑は全体の平均（${Math.round(all)}点）より高い区切り、赤は低い区切りです。</div></div>
+      <div class="card"><div class="k">1日に飲んだ量と、その夜の睡眠スコア（平均）</div>${bars(AMT_BUCKETS)}</div>
+      <div class="card hist"><div class="k">日ごとの記録（${ds.length}日）</div>
+        ${shown.map(d => `<div class="row" data-date="${d.date}"><span class="d">${md(d.date)}</span><span class="info">${d.list.length ? `${totalLabel(d.list)}<small>最後 ${hmShow(d.last)}・${d.list.length}杯</small>` : '飲まない日'}</span><span class="sc ${d.score < all - 4 ? 'lo' : d.score > all + 4 ? 'hi' : ''}">${d.score}</span></div>`).join('')}
+        ${ds.length > 10 ? `<button class="more-btn" id="moreBtn">${histAll ? '最近の10日だけにする' : `すべて見る（${ds.length}日）`}</button>` : ''}
+      </div>`;
+    const mb = $('moreBtn'); if (mb) mb.onclick = () => { histAll = !histAll; renderAna(); };
+    $('view').querySelectorAll('.hist .row').forEach(r => r.onclick = () => openDay(r.dataset.date));
+  }
+
+  // ---------- シート ----------
+  function openSheet(html) { $('sheet').innerHTML = `<div class="grab"></div>${html}`; $('scrim').classList.add('on'); $('sheet').classList.add('on'); }
+  function closeSheet() { $('scrim').classList.remove('on'); $('sheet').classList.remove('on'); }
+  $('scrim').onclick = closeSheet;
+
+  function openDrink(x) {
+    if (!x) return;
+    let a = x.ml;
+    openSheet(`<div class="sh-h"><b>記録を直す</b><button id="cl">閉じる</button></div>
+      <div class="field"><label>日付</label><input type="date" id="dDate" value="${x.date}"></div>
+      <div class="field"><label>飲んだ時刻</label><input type="time" id="dTime" value="${x.time}"></div>
+      <div class="lbl">量</div>
+      <div class="amounts" id="dA">${AMOUNTS.map(v => `<button data-a="${v}" class="${a === v ? 'on' : ''}">${v >= 500 ? '500〜' : v}<small>${v >= 500 ? '以上' : 'ml'}</small></button>`).join('')}</div>
+      <button class="save" id="dSave">保存する</button>
+      <button class="sub-btn danger" id="dDel">この記録を消す</button>`);
+    $('cl').onclick = closeSheet;
+    $('dA').onclick = (e) => { const b = e.target.closest('[data-a]'); if (!b) return; a = +b.dataset.a; $('dA').querySelectorAll('button').forEach(z => z.classList.toggle('on', z === b)); };
+    $('dSave').onclick = async () => { const d = $('dDate').value, tm = $('dTime').value; if (!d || !tm) { toast('日付と時刻を入れてください'); return; } await put('drinks', { ...x, date: d, time: tm, ml: a }); await loadAll(); closeSheet(); render(); toast('直しました'); };
+    $('dDel').onclick = async () => { if (!confirm(`${md(x.date)} ${hmShow(x.time)} の記録を消しますか？`)) return; await del('drinks', x.id); await loadAll(); closeSheet(); render(); toast('消しました'); };
+  }
+
+  function openDay(date) {
+    const s = sleepOf(date), list = drinksOf(date);
+    openSheet(`<div class="sh-h"><b>${md(date)}</b><button id="cl">閉じる</button></div>
+      <div class="field"><label>その夜の睡眠スコア</label><input type="number" inputmode="numeric" id="ySc" value="${s && !s.skip ? s.score : ''}" placeholder="—"></div>
+      <div class="lbl">この日のコーヒー（タップで直す）</div>
+      <div class="card today-list" style="margin-top:0">${list.length ? list.map(x => `<div class="row" data-id="${x.id}"><span class="tm">${hmShow(x.time)}</span><span class="ml">${mlLabel(x.ml)}</span></div>`).join('') : '<div class="empty-msg">記録なし</div>'}</div>
+      <button class="save" id="ySave">スコアを保存</button>
+      <button class="sub-btn danger" id="yDel">この日のスコアを消す</button>`);
+    $('cl').onclick = closeSheet;
+    $('sheet').querySelectorAll('.row[data-id]').forEach(r => r.onclick = () => openDrink(drinks.find(x => x.id === r.dataset.id)));
+    $('ySave').onclick = async () => { const v = parseInt($('ySc').value, 10); if (!(v >= 0 && v <= 100)) { toast('0〜100で入れてください'); return; } await put('sleep', { date, score: v, updatedAt: Date.now() }); await loadAll(); closeSheet(); render(); toast('保存しました'); };
+    $('yDel').onclick = async () => { if (!confirm(`${md(date)}のスコアを消しますか？`)) return; await del('sleep', date); await loadAll(); closeSheet(); render(); toast('消しました'); };
+  }
+
+  function openSettings() {
+    openSheet(`<div class="sh-h"><b>設定</b><button id="cl">閉じる</button></div>
+      <div class="about"><b>Hostis an Amicus?</b> はラテン語で「敵か？味方か？」。コーヒーを飲んだ時刻と量、その夜の睡眠スコアを並べて、カフェインが自分にとって敵か味方かを見きわめます。</div>
+      <div class="lbl">「遅め」の目印をつける時刻</div>
+      <div class="opts" id="lt">${[14, 15, 16, 17].map(h => `<button data-h="${h}" class="${prefs.late === h ? 'on' : ''}">${h}時以降</button>`).join('')}</div>
+      <div class="lbl">バックアップ</div>
+      <button class="sub-btn" id="exp">書き出す（JSON）</button>
+      <button class="sub-btn" id="imp">取りこむ</button>
+      <input type="file" id="file" accept="application/json,.json" hidden>
+      <div class="ver">Hostis an Amicus? v${APP_VERSION}</div>`);
+    $('cl').onclick = closeSheet;
+    $('lt').onclick = (e) => { const b = e.target.closest('[data-h]'); if (!b) return; prefs.late = +b.dataset.h; savePrefs(); $('lt').querySelectorAll('button').forEach(z => z.classList.toggle('on', z === b)); render(); };
+    $('exp').onclick = () => {
+      const blob = new Blob([JSON.stringify({ app: 'hostis', version: APP_VERSION, exportedAt: new Date().toISOString(), prefs, drinks, sleeps }, null, 1)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `HostisAnAmicus_${logicalToday()}.json`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast('書き出しました');
+    };
+    $('imp').onclick = () => $('file').click();
+    $('file').onchange = async (e) => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      try {
+        const j = JSON.parse(await f.text());
+        if (!j || j.app !== 'hostis') { toast('このアプリのバックアップではありません'); return; }
+        const okD = (x) => x && typeof x.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && /^\d{2}:\d{2}$/.test(x.time) && AMOUNTS.includes(x.ml);
+        const okS = (x) => x && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && (x.skip === true || (Number.isInteger(x.score) && x.score >= 0 && x.score <= 100));
+        let n = 0;
+        // 同じ記録はそのまま上書き（取りこんだ側を採用）、ない記録は足す
+        for (const x of (j.drinks || []).filter(okD)) { await put('drinks', { id: x.id, date: x.date, time: x.time, ml: x.ml, createdAt: x.createdAt || Date.now() }); n++; }
+        for (const x of (j.sleeps || []).filter(okS)) { await put('sleep', x.skip ? { date: x.date, skip: true, updatedAt: x.updatedAt || Date.now() } : { date: x.date, score: x.score, updatedAt: x.updatedAt || Date.now() }); n++; }
+        await loadAll(); closeSheet(); render(); toast(`${n}件を取りこみました`);
+      } catch (_) { toast('読みこめませんでした'); }
+    };
+  }
+  $('setBtn').onclick = openSettings;
+
+  let toastT = null;
+  function toast(m) { const el = $('toast'); el.textContent = m; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2000); }
+
+  // ---------- 起動 ----------
+  (async () => { try { db = await openDB(); await loadAll(); } catch (_) {} render(); })();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { open = false; day = 'today'; render(); } });
+
+  // ---------- 自動アップデート ----------
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    addEventListener('load', async () => {
+      try {
+        const reg = await navigator.serviceWorker.register('sw.js');
+        const show = (w) => { const b = $('updateBanner'); b.style.display = 'flex'; b.onclick = () => { b.textContent = '更新中…'; w.postMessage('SKIP_WAITING'); }; };
+        if (reg.waiting && navigator.serviceWorker.controller) show(reg.waiting);
+        reg.addEventListener('updatefound', () => { const n = reg.installing; if (!n) return; n.addEventListener('statechange', () => { if (n.state === 'installed' && navigator.serviceWorker.controller) show(n); }); });
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+        let done = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (done) return; done = true; location.reload(); });
+      } catch (e) {}
+    });
+  }
+})();
+</script>
+</body>
+</html>

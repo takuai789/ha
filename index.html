@@ -54,6 +54,20 @@
   .amounts button.on { background: var(--brew); color: #fff; }
   .amounts button { font-size: 12px; font-weight: 700; padding: 9px 0 7px; }
   .amounts button b { display: inline; font-size: 20px; font-weight: 900; margin-left: 1px; }
+  .prods { display: flex; gap: 6px; overflow-x: auto; margin: 8px -16px 0; padding: 0 16px 2px; scrollbar-width: none; }
+  .prods::-webkit-scrollbar { display: none; }
+  .prods button { flex: 0 0 auto; border: 0; border-radius: 12px; padding: 8px 12px; background: var(--crema-soft); color: var(--brew); font-weight: 900; font-size: 13.5px; cursor: pointer; text-align: left; line-height: 1.2; }
+  .prods button small { display: block; font-size: 10.5px; font-weight: 700; opacity: .65; }
+  .prods button.on { background: var(--brew); color: #fff; }
+  .prods button.add { background: none; box-shadow: inset 0 0 0 1.5px rgba(59,42,32,.25); color: var(--sub); }
+  .auto { font-size: 10.5px; font-weight: 700; color: var(--brew); background: var(--crema-soft); border-radius: 999px; padding: 2px 8px; margin-left: 6px; }
+  .tpls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .tpls button { border: 0; border-radius: 12px; padding: 9px 4px; background: var(--card); font-weight: 700; font-size: 12.5px; cursor: pointer; }
+  .tpls button small { display: block; font-size: 10.5px; color: var(--sub); }
+  .band-hint { font-size: 12.5px; color: var(--brew); font-weight: 700; margin: 8px 4px 0; }
+  .plist .row { display: flex; justify-content: space-between; padding: 11px 0; border-bottom: 1px solid var(--sep); cursor: pointer; font-weight: 700; }
+  .plist .row:last-child { border-bottom: 0; }
+  .plist .pm { font-size: 12px; color: var(--sub); font-weight: 500; }
   .cups { display: flex; justify-content: center; gap: 3px; height: 26px; align-items: flex-end; margin: 14px 0 4px; }
   .cups i { width: 12px; border-radius: 0 0 4px 4px; background: var(--crema); }
   .cups i.e { background: rgba(42,33,27,.06); }
@@ -149,7 +163,7 @@
 <script>
 (() => {
   'use strict';
-  const APP_VERSION = '1.1.0';
+  const APP_VERSION = '1.2.0';
   const DB_NAME = 'hostis-db', PREF = 'hostis.prefs';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -161,7 +175,12 @@
   const BAND_MID = { 1: 50, 2: 150, 3: 250, 4: 350, 5: 450, 6: 550 };   // 合計の目安に使う量
   const OLD_ML = [50, 100, 150, 200, 250, 300, 350, 400, 450, 500];
   const bandOf = (x) => x.band || (x.ml >= 500 ? 6 : Math.max(1, Math.ceil(x.ml / 100)));
-  const mlOf = (x) => x.band ? BAND_MID[x.band] : x.ml;
+  const mlOf = (x) => x.pml || (x.band ? BAND_MID[x.band] : x.ml);
+  // 商品の量（ml）から段階を決める：〜100→1、101〜200→2 … 401〜500→5、501〜→6
+  const mlToBand = (ml) => ml > 500 ? 6 : Math.max(1, Math.ceil(ml / 100));
+  const drinkLabel = (x) => x.pname ? `${x.pname}（${x.pml}ml）` : BAND_LABEL[bandOf(x)];
+  // よく飲む商品のひな形（サイズがはっきりしているものだけ）
+  const TEMPLATES = [['スタバ ショート', 240], ['スタバ トール', 350], ['スタバ グランデ', 470], ['スタバ ベンティ', 590], ['ショート缶', 185], ['ペットボトル', 500]];
   const mlLabel = (b) => BAND_LABEL[b];
 
   // ---------- 日付 ----------
@@ -179,8 +198,8 @@
 
   // ---------- 保存 ----------
   let db = null, drinks = [], sleeps = [];
-  let prefs = { late: 15 };   // この時刻以降は「遅め」として目印をつける
-  try { const p = JSON.parse(localStorage.getItem(PREF) || 'null'); if (p && Number.isInteger(p.late)) prefs = p; } catch (_) {}
+  let prefs = { late: 15, products: [] };   // late：この時刻以降は「遅め」の目印／products：よく飲む商品 {id,name,ml}
+  try { const p = JSON.parse(localStorage.getItem(PREF) || 'null'); if (p && Number.isInteger(p.late)) prefs = { ...prefs, ...p, products: Array.isArray(p.products) ? p.products : [] }; } catch (_) {}
   const savePrefs = () => { try { localStorage.setItem(PREF, JSON.stringify(prefs)); } catch (_) {} };
   function openDB() {
     return new Promise((res, rej) => {
@@ -240,7 +259,7 @@
   }
 
   // ---------- 画面 ----------
-  let view = 'rec', amt = 2, curTime = nowHM(), day = 'today', open = false, histAll = false;
+  let view = 'rec', amt = 2, selProd = null, curTime = nowHM(), day = 'today', open = false, histAll = false;
   $('seg').onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; view = b.dataset.v; $('seg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); render(); };
   function render() { view === 'rec' ? renderRec() : renderAna(); }
 
@@ -253,28 +272,33 @@
       <div class="card sleep"><div class="k">おはようございます</div>
         <h3>昨夜（${md(y)}）の睡眠スコア<small>0〜100</small></h3>
         <div class="score-row"><input id="scoreIn" type="number" inputmode="numeric" min="0" max="100" placeholder="—"><button id="scoreBtn">記録</button></div>
-        <div class="drinks-of">${yList.length ? `この日のコーヒー：${yList.map(x => `${hmShow(x.time)} ${mlLabel(bandOf(x))}`).join('・')}` : 'この日はコーヒーの記録なし（飲まなかった日として残ります）'}</div>
+        <div class="drinks-of">${yList.length ? `この日のコーヒー：${yList.map(x => `${hmShow(x.time)} ${drinkLabel(x)}`).join('・')}` : 'この日はコーヒーの記録なし（飲まなかった日として残ります）'}</div>
         <button class="skip" id="skipBtn">この日は記録しない</button>
       </div>` : '';
     const list = drinksOf(day === 'today' ? t : y);
     const cups = amt;
     const todayList = drinksOf(t);
     const lateH = prefs.late;
+    const prod = prefs.products.find(p => p.id === selProd) || null;
+    if (!prod) selProd = null;
+    const curLabel = prod ? `${prod.name}（${prod.ml}ml）` : mlLabel(amt);
     $('view').innerHTML = `${sleepHTML}
       <div class="card">
-        <div class="k">飲んだ量</div>
+        <div class="k">よく飲むもの</div>
+        <div class="prods" id="prods">${prefs.products.map(p => `<button data-p="${p.id}" class="${selProd === p.id ? 'on' : ''}">${esc(p.name)}<small>${p.ml}ml</small></button>`).join('')}<button class="add" id="addProd">＋ 登録</button></div>
+        <div class="k" style="margin-top:14px">飲んだ量${prod ? '<span class="auto">商品から自動</span>' : ''}</div>
         <div class="amounts" id="amts">${BANDS.map(a => `<button data-a="${a}" class="${amt === a ? 'on' : ''}">${BAND_BTN[a][0]}<b>${BAND_BTN[a][1]}</b><small>ml</small></button>`).join('')}</div>
         <div class="cups" aria-hidden="true">${Array.from({ length: 6 }, (_, i) => `<i class="${i < cups ? '' : 'e'}" style="height:${10 + i * 3}px"></i>`).join('')}</div>
-        <button class="go-btn" id="nowBtn">いま飲んだ<small>${mlLabel(amt)} を現在の時刻で記録</small></button>
+        <button class="go-btn" id="nowBtn">いま飲んだ<small>${esc(curLabel)} を現在の時刻で記録</small></button>
         <button class="more-link" id="openBtn">${open ? '− とじる' : '時刻を指定する・昨日の分を入れる ›'}</button>
         ${open ? `<div class="detail">
           <div class="rec-top"><span class="k">飲んだ時刻</span><span class="day2" id="day2"><button data-d="today" class="${day === 'today' ? 'on' : ''}">今日</button><button data-d="yest" class="${day === 'yest' ? 'on' : ''}">昨日</button></span></div>
           <div class="timebox"><button class="adj" data-adj="-15">−15</button><label class="tmwrap"><span id="tmShow">${hmShow(curTime)}</span><input type="time" id="tm" value="${curTime}" aria-label="飲んだ時刻"></label><button class="adj" data-adj="15">＋15</button></div>
-          <button class="go-btn sub" id="goBtn">この時刻で記録<small id="goTime">${day === 'today' ? '今日' : '昨日'} ${hmShow(curTime)}・${mlLabel(amt)}</small></button>
+          <button class="go-btn sub" id="goBtn">この時刻で記録<small id="goTime">${day === 'today' ? '今日' : '昨日'} ${hmShow(curTime)}・${esc(curLabel)}</small></button>
         </div>` : ''}
       </div>
       <div class="card today-list"><div class="k">今日のコーヒー</div>
-        ${todayList.length ? todayList.map(x => `<div class="row" data-id="${x.id}"><span class="tm">${hmShow(x.time)}</span><span class="ml">${mlLabel(bandOf(x))}</span>${lateMin(x.time) >= lateH * 60 ? `<span class="late">${lateH}時以降</span>` : ''}</div>`).join('')
+        ${todayList.length ? todayList.map(x => `<div class="row" data-id="${x.id}"><span class="tm">${hmShow(x.time)}</span><span class="ml">${esc(drinkLabel(x))}</span>${lateMin(x.time) >= lateH * 60 ? `<span class="late">${lateH}時以降</span>` : ''}</div>`).join('')
           + `<div class="sum"><span>${todayList.length}杯</span><span>合計 <b>${totalLabel(todayList)}</b>・最後 <b>${hmShow(todayList[todayList.length - 1].time)}</b></span></div>`
           : '<div class="empty-msg">今日はまだ飲んでいません</div>'}
       </div>`;
@@ -287,16 +311,25 @@
       };
       $('skipBtn').onclick = async () => { await put('sleep', { date: y, skip: true, updatedAt: Date.now() }); await loadAll(); render(); };
     }
-    $('amts').onclick = (e) => { const b = e.target.closest('[data-a]'); if (!b) return; amt = +b.dataset.a; renderRec(); };
+    $('amts').onclick = (e) => { const b = e.target.closest('[data-a]'); if (!b) return; amt = +b.dataset.a; selProd = null; renderRec(); };
+    $('prods').onclick = (e) => {
+      if (e.target.closest('#addProd')) { openProduct(null); return; }
+      const b = e.target.closest('[data-p]'); if (!b) return;
+      const p = prefs.products.find(x => x.id === b.dataset.p); if (!p) return;
+      if (selProd === p.id) selProd = null; else { selProd = p.id; amt = mlToBand(p.ml); }
+      renderRec();
+    };
     const addDrink = async (date, time) => {
-      await put('drinks', { id: uid(), date, time, band: amt, createdAt: Date.now() });
+      const rec = { id: uid(), date, time, band: amt, createdAt: Date.now() };
+      if (prod) { rec.pname = prod.name; rec.pml = prod.ml; rec.band = mlToBand(prod.ml); }
+      await put('drinks', rec);
       await loadAll(); open = false; day = 'today'; renderRec();
-      toast(`${hmShow(time)} ${mlLabel(amt)} を記録しました`);
+      toast(`${hmShow(time)} ${curLabel} を記録しました`);
     };
     $('nowBtn').onclick = () => addDrink(logicalToday(), nowHM());
     $('openBtn').onclick = () => { open = !open; curTime = nowHM(); day = 'today'; renderRec(); };
     if (open) {
-      const setT = (tm) => { curTime = tm; $('tm').value = tm; $('tmShow').textContent = hmShow(tm); $('goTime').textContent = `${day === 'today' ? '今日' : '昨日'} ${hmShow(tm)}・${mlLabel(amt)}`; };
+      const setT = (tm) => { curTime = tm; $('tm').value = tm; $('tmShow').textContent = hmShow(tm); $('goTime').textContent = `${day === 'today' ? '今日' : '昨日'} ${hmShow(tm)}・${curLabel}`; };
       $('tm').onchange = $('tm').oninput = () => { if ($('tm').value) setT($('tm').value); };
       $('view').querySelectorAll('[data-adj]').forEach(b => b.onclick = () => { const m = (toMin($('tm').value || curTime) + +b.dataset.adj + 1440) % 1440; setT(`${pad(Math.floor(m / 60))}:${pad(m % 60)}`); });
       $('day2').onclick = (e) => { const b = e.target.closest('[data-d]'); if (!b) return; day = b.dataset.d; renderRec(); };
@@ -347,7 +380,7 @@
       <button class="sub-btn danger" id="dDel">この記録を消す</button>`);
     $('cl').onclick = closeSheet;
     $('dA').onclick = (e) => { const b = e.target.closest('[data-a]'); if (!b) return; a = +b.dataset.a; $('dA').querySelectorAll('button').forEach(z => z.classList.toggle('on', z === b)); };
-    $('dSave').onclick = async () => { const d = $('dDate').value, tm = $('dTime').value; if (!d || !tm) { toast('日付と時刻を入れてください'); return; } const { ml, ...rest } = x; await put('drinks', { ...rest, date: d, time: tm, band: a }); await loadAll(); closeSheet(); render(); toast('直しました'); };
+    $('dSave').onclick = async () => { const d = $('dDate').value, tm = $('dTime').value; if (!d || !tm) { toast('日付と時刻を入れてください'); return; } const { ml, ...rest } = x; if (a !== bandOf(x)) { delete rest.pname; delete rest.pml; } await put('drinks', { ...rest, date: d, time: tm, band: a }); await loadAll(); closeSheet(); render(); toast('直しました'); };
     $('dDel').onclick = async () => { if (!confirm(`${md(x.date)} ${hmShow(x.time)} の記録を消しますか？`)) return; await del('drinks', x.id); await loadAll(); closeSheet(); render(); toast('消しました'); };
   }
 
@@ -356,7 +389,7 @@
     openSheet(`<div class="sh-h"><b>${md(date)}</b><button id="cl">閉じる</button></div>
       <div class="field"><label>その夜の睡眠スコア</label><input type="number" inputmode="numeric" id="ySc" value="${s && !s.skip ? s.score : ''}" placeholder="—"></div>
       <div class="lbl">この日のコーヒー（タップで直す）</div>
-      <div class="card today-list" style="margin-top:0">${list.length ? list.map(x => `<div class="row" data-id="${x.id}"><span class="tm">${hmShow(x.time)}</span><span class="ml">${mlLabel(bandOf(x))}</span></div>`).join('') : '<div class="empty-msg">記録なし</div>'}</div>
+      <div class="card today-list" style="margin-top:0">${list.length ? list.map(x => `<div class="row" data-id="${x.id}"><span class="tm">${hmShow(x.time)}</span><span class="ml">${esc(drinkLabel(x))}</span></div>`).join('') : '<div class="empty-msg">記録なし</div>'}</div>
       <button class="save" id="ySave">スコアを保存</button>
       <button class="sub-btn danger" id="yDel">この日のスコアを消す</button>`);
     $('cl').onclick = closeSheet;
@@ -365,9 +398,36 @@
     $('yDel').onclick = async () => { if (!confirm(`${md(date)}のスコアを消しますか？`)) return; await del('sleep', date); await loadAll(); closeSheet(); render(); toast('消しました'); };
   }
 
+  function openProduct(p) {
+    openSheet(`<div class="sh-h"><b>${p ? 'よく飲むものを直す' : 'よく飲むものを登録'}</b><button id="cl">閉じる</button></div>
+      ${p ? '' : `<div class="lbl">ひな形から選ぶ</div><div class="tpls" id="tpls">${TEMPLATES.map(([n, m], i) => `<button data-i="${i}">${n}<small>${m}ml</small></button>`).join('')}</div>`}
+      <div class="lbl">商品</div>
+      <div class="field"><label>名前</label><input id="pName" value="${p ? esc(p.name) : ''}" placeholder="例：セブンカフェ R"></div>
+      <div class="field"><label>量</label><input id="pMl" type="number" inputmode="numeric" value="${p ? p.ml : ''}" placeholder="ml" style="width:90px"><span style="margin-left:4px;color:var(--sub)">ml</span></div>
+      <div class="band-hint" id="pHint"></div>
+      <button class="save" id="pSave">${p ? '保存する' : '登録する'}</button>
+      ${p ? '<button class="sub-btn danger" id="pDel">この商品を消す</button>' : ''}`);
+    const hint = () => { const v = parseInt($('pMl').value, 10); $('pHint').textContent = v > 0 ? `→ 「${BAND_LABEL[mlToBand(v)]}」として記録されます` : '量（ml）を入れると、段階を自動で決めます'; };
+    $('pMl').oninput = hint; hint();
+    $('cl').onclick = closeSheet;
+    const tp = $('tpls'); if (tp) tp.onclick = (e) => { const b = e.target.closest('[data-i]'); if (!b) return; const [n, m] = TEMPLATES[+b.dataset.i]; $('pName').value = n; $('pMl').value = m; hint(); };
+    $('pSave').onclick = () => {
+      const name = $('pName').value.trim(), ml = parseInt($('pMl').value, 10);
+      if (!name) { toast('名前を入れてください'); return; }
+      if (!(ml > 0 && ml <= 2000)) { toast('量を ml で入れてください'); return; }
+      if (p) Object.assign(p, { name, ml }); else { const np = { id: uid(), name, ml }; prefs.products.push(np); selProd = np.id; amt = mlToBand(ml); }
+      savePrefs(); closeSheet(); render(); toast(p ? '直しました' : `「${name}」を登録しました`);
+    };
+    const pd = $('pDel'); if (pd) pd.onclick = () => { if (!confirm(`「${p.name}」を消しますか？（これまでの記録は残ります）`)) return; prefs.products = prefs.products.filter(x => x.id !== p.id); if (selProd === p.id) selProd = null; savePrefs(); closeSheet(); render(); toast('消しました'); };
+    if (!p) setTimeout(() => $('pName').focus(), 350);
+  }
+
   function openSettings() {
     openSheet(`<div class="sh-h"><b>設定</b><button id="cl">閉じる</button></div>
       <div class="about"><b>Hostis an Amicus?</b> はラテン語で「敵か？味方か？」。コーヒーを飲んだ時刻と量、その夜の睡眠スコアを並べて、カフェインが自分にとって敵か味方かを見きわめます。</div>
+      <div class="lbl">よく飲むもの（タップで直す）</div>
+      <div class="card plist" style="margin-top:0">${prefs.products.length ? prefs.products.map(p => `<div class="row" data-p="${p.id}"><span class="ml">${esc(p.name)}</span><span class="pm">${p.ml}ml・${BAND_LABEL[mlToBand(p.ml)]}</span></div>`).join('') : '<div class="empty-msg">まだ登録がありません</div>'}</div>
+      <button class="sub-btn" id="sAddP">＋ よく飲むものを登録</button>
       <div class="lbl">「遅め」の目印をつける時刻</div>
       <div class="opts" id="lt">${[14, 15, 16, 17].map(h => `<button data-h="${h}" class="${prefs.late === h ? 'on' : ''}">${h}時以降</button>`).join('')}</div>
       <div class="lbl">バックアップ</div>
@@ -376,6 +436,8 @@
       <input type="file" id="file" accept="application/json,.json" hidden>
       <div class="ver">Hostis an Amicus? v${APP_VERSION}</div>`);
     $('cl').onclick = closeSheet;
+    $('sAddP').onclick = () => openProduct(null);
+    $('sheet').querySelectorAll('.plist .row').forEach(rw => rw.onclick = () => openProduct(prefs.products.find(x => x.id === rw.dataset.p)));
     $('lt').onclick = (e) => { const b = e.target.closest('[data-h]'); if (!b) return; prefs.late = +b.dataset.h; savePrefs(); $('lt').querySelectorAll('button').forEach(z => z.classList.toggle('on', z === b)); render(); };
     $('exp').onclick = () => {
       const blob = new Blob([JSON.stringify({ app: 'hostis', version: APP_VERSION, exportedAt: new Date().toISOString(), prefs, drinks, sleeps }, null, 1)], { type: 'application/json' });
@@ -391,7 +453,11 @@
         const okS = (x) => x && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && (x.skip === true || (Number.isInteger(x.score) && x.score >= 0 && x.score <= 100));
         let n = 0;
         // 同じ記録はそのまま上書き（取りこんだ側を採用）、ない記録は足す
-        for (const x of (j.drinks || []).filter(okD)) { await put('drinks', BANDS.includes(x.band) ? { id: x.id, date: x.date, time: x.time, band: x.band, createdAt: x.createdAt || Date.now() } : { id: x.id, date: x.date, time: x.time, ml: x.ml, createdAt: x.createdAt || Date.now() }); n++; }
+        for (const x of (j.drinks || []).filter(okD)) { const nd = BANDS.includes(x.band) ? { id: x.id, date: x.date, time: x.time, band: x.band, createdAt: x.createdAt || Date.now() } : { id: x.id, date: x.date, time: x.time, ml: x.ml, createdAt: x.createdAt || Date.now() };
+          if (typeof x.pname === 'string' && x.pname && Number.isInteger(x.pml) && x.pml > 0) { nd.pname = x.pname.slice(0, 40); nd.pml = x.pml; }
+          await put('drinks', nd); n++; }
+        // よく飲むもの：同じidは取りこんだ側、ないものは足す
+        if (j.prefs && Array.isArray(j.prefs.products)) { const m = new Map(prefs.products.map(p => [p.id, p])); for (const p of j.prefs.products) if (p && typeof p.id === 'string' && typeof p.name === 'string' && Number.isInteger(p.ml) && p.ml > 0) m.set(p.id, { id: p.id, name: p.name.slice(0, 40), ml: p.ml }); prefs.products = [...m.values()]; savePrefs(); }
         for (const x of (j.sleeps || []).filter(okS)) { await put('sleep', x.skip ? { date: x.date, skip: true, updatedAt: x.updatedAt || Date.now() } : { date: x.date, score: x.score, updatedAt: x.updatedAt || Date.now() }); n++; }
         await loadAll(); closeSheet(); render(); toast(`${n}件を取りこみました`);
       } catch (_) { toast('読みこめませんでした'); }

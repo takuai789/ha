@@ -52,7 +52,7 @@
   .amounts button { border: 0; border-radius: 12px; padding: 10px 0 8px; background: var(--crema-soft); color: var(--brew); font-weight: 900; font-size: 16px; cursor: pointer; line-height: 1.1; }
   .amounts button small { display: block; font-size: 10px; font-weight: 700; opacity: .65; }
   .amounts button.on { background: var(--brew); color: #fff; }
-  .amounts button { font-size: 12px; font-weight: 700; padding: 9px 0 7px; }
+  .amounts button { font-size: 12px; font-weight: 700; padding: 12px 0 9px; }
   .amounts button b { display: inline; font-size: 20px; font-weight: 900; margin-left: 1px; }
   .prods { display: flex; gap: 6px; overflow-x: auto; margin: 8px -16px 0; padding: 0 16px 2px; scrollbar-width: none; }
   .prods::-webkit-scrollbar { display: none; }
@@ -163,21 +163,22 @@
 <script>
 (() => {
   'use strict';
-  const APP_VERSION = '1.2.0';
+  const APP_VERSION = '1.3.0';
   const DB_NAME = 'hostis-db', PREF = 'hostis.prefs';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const WD = ['日', '月', '火', '水', '木', '金', '土'];
-  // 量は100mlきざみの6段階（band 1〜6）。v1.0の50mlきざみの記録（ml）も段階に読みかえる
-  const BANDS = [1, 2, 3, 4, 5, 6];
-  const BAND_LABEL = { 1: '〜100ml', 2: '100〜200ml', 3: '200〜300ml', 4: '300〜400ml', 5: '400〜500ml', 6: '500ml以上' };
-  const BAND_BTN = { 1: ['0〜', '100'], 2: ['100〜', '200'], 3: ['200〜', '300'], 4: ['300〜', '400'], 5: ['400〜', '500'], 6: ['500', '以上'] };
-  const BAND_MID = { 1: 50, 2: 150, 3: 250, 4: 350, 5: 450, 6: 550 };   // 合計の目安に使う量
+  // 量は3段階（size 1〜3）：300ml以下／300〜500ml／500ml以上。
+  // 以前の記録（v1.1の6段階 band、v1.0の50mlきざみ ml）は3段階に読みかえる（データは書きかえない）
+  const BANDS = [1, 2, 3];
+  const BAND_LABEL = { 1: '300ml以下', 2: '300〜500ml', 3: '500ml以上' };
+  const BAND_BTN = { 1: ['', '300', 'ml以下'], 2: ['300〜', '500', 'ml'], 3: ['', '500', 'ml以上'] };
+  const BAND_MID = { 1: 200, 2: 400, 3: 600 };   // 合計の目安に使う量
   const OLD_ML = [50, 100, 150, 200, 250, 300, 350, 400, 450, 500];
-  const bandOf = (x) => x.band || (x.ml >= 500 ? 6 : Math.max(1, Math.ceil(x.ml / 100)));
-  const mlOf = (x) => x.pml || (x.band ? BAND_MID[x.band] : x.ml);
-  // 商品の量（ml）から段階を決める：〜100→1、101〜200→2 … 401〜500→5、501〜→6
-  const mlToBand = (ml) => ml > 500 ? 6 : Math.max(1, Math.ceil(ml / 100));
+  const OLD_BANDS = [1, 2, 3, 4, 5, 6];
+  const mlToBand = (ml) => ml <= 300 ? 1 : ml <= 500 ? 2 : 3;   // 商品の量から段階を決める
+  const bandOf = (x) => x.size || (x.band ? (x.band <= 3 ? 1 : x.band <= 5 ? 2 : 3) : (x.ml >= 500 ? 3 : mlToBand(x.ml)));
+  const mlOf = (x) => x.pml || (x.size ? BAND_MID[x.size] : x.band ? [0, 50, 150, 250, 350, 450, 550][x.band] : x.ml);
   const drinkLabel = (x) => x.pname ? `${x.pname}（${x.pml}ml）` : BAND_LABEL[bandOf(x)];
   // よく飲む商品のひな形（サイズがはっきりしているものだけ）
   const TEMPLATES = [['スタバ ショート', 240], ['スタバ トール', 350], ['スタバ グランデ', 470], ['スタバ ベンティ', 590], ['ショート缶', 185], ['ペットボトル', 500]];
@@ -242,9 +243,9 @@
   ];
   const AMT_BUCKETS = [
     { l: '0ml', f: d => d.total === 0 },
-    { l: '約200mlまで', f: d => d.total > 0 && d.total <= 200 },
-    { l: '約400mlまで', f: d => d.total > 200 && d.total <= 400 },
-    { l: 'それ以上', f: d => d.total > 400 },
+    { l: '300ml以下', f: d => d.total > 0 && d.total <= 300 },
+    { l: '300〜500ml', f: d => d.total > 300 && d.total <= 500 },
+    { l: '500ml以上', f: d => d.total > 500 },
   ];
   // 境目さがし：その時刻以降に飲んだ日と、それより前で切り上げた日（飲まない日を含む）のスコア差がいちばん大きい時刻
   function findLine(ds) {
@@ -259,7 +260,7 @@
   }
 
   // ---------- 画面 ----------
-  let view = 'rec', amt = 2, selProd = null, curTime = nowHM(), day = 'today', open = false, histAll = false;
+  let view = 'rec', amt = 1, selProd = null, curTime = nowHM(), day = 'today', open = false, histAll = false;
   $('seg').onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; view = b.dataset.v; $('seg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); render(); };
   function render() { view === 'rec' ? renderRec() : renderAna(); }
 
@@ -287,8 +288,8 @@
         <div class="k">よく飲むもの</div>
         <div class="prods" id="prods">${prefs.products.map(p => `<button data-p="${p.id}" class="${selProd === p.id ? 'on' : ''}">${esc(p.name)}<small>${p.ml}ml</small></button>`).join('')}<button class="add" id="addProd">＋ 登録</button></div>
         <div class="k" style="margin-top:14px">飲んだ量${prod ? '<span class="auto">商品から自動</span>' : ''}</div>
-        <div class="amounts" id="amts">${BANDS.map(a => `<button data-a="${a}" class="${amt === a ? 'on' : ''}">${BAND_BTN[a][0]}<b>${BAND_BTN[a][1]}</b><small>ml</small></button>`).join('')}</div>
-        <div class="cups" aria-hidden="true">${Array.from({ length: 6 }, (_, i) => `<i class="${i < cups ? '' : 'e'}" style="height:${10 + i * 3}px"></i>`).join('')}</div>
+        <div class="amounts" id="amts">${BANDS.map(a => `<button data-a="${a}" class="${amt === a ? 'on' : ''}">${BAND_BTN[a][0]}<b>${BAND_BTN[a][1]}</b><small>${BAND_BTN[a][2]}</small></button>`).join('')}</div>
+        <div class="cups" aria-hidden="true">${Array.from({ length: 3 }, (_, i) => `<i class="${i < cups ? '' : 'e'}" style="height:${12 + i * 7}px;width:18px"></i>`).join('')}</div>
         <button class="go-btn" id="nowBtn">いま飲んだ<small>${esc(curLabel)} を現在の時刻で記録</small></button>
         <button class="more-link" id="openBtn">${open ? '− とじる' : '時刻を指定する・昨日の分を入れる ›'}</button>
         ${open ? `<div class="detail">
@@ -320,8 +321,8 @@
       renderRec();
     };
     const addDrink = async (date, time) => {
-      const rec = { id: uid(), date, time, band: amt, createdAt: Date.now() };
-      if (prod) { rec.pname = prod.name; rec.pml = prod.ml; rec.band = mlToBand(prod.ml); }
+      const rec = { id: uid(), date, time, size: amt, createdAt: Date.now() };
+      if (prod) { rec.pname = prod.name; rec.pml = prod.ml; rec.size = mlToBand(prod.ml); }
       await put('drinks', rec);
       await loadAll(); open = false; day = 'today'; renderRec();
       toast(`${hmShow(time)} ${curLabel} を記録しました`);
@@ -375,12 +376,12 @@
       <div class="field"><label>日付</label><input type="date" id="dDate" value="${x.date}"></div>
       <div class="field"><label>飲んだ時刻</label><input type="time" id="dTime" value="${x.time}"></div>
       <div class="lbl">量</div>
-      <div class="amounts" id="dA">${BANDS.map(v => `<button data-a="${v}" class="${a === v ? 'on' : ''}">${BAND_BTN[v][0]}<b>${BAND_BTN[v][1]}</b><small>ml</small></button>`).join('')}</div>
+      <div class="amounts" id="dA">${BANDS.map(v => `<button data-a="${v}" class="${a === v ? 'on' : ''}">${BAND_BTN[v][0]}<b>${BAND_BTN[v][1]}</b><small>${BAND_BTN[v][2]}</small></button>`).join('')}</div>
       <button class="save" id="dSave">保存する</button>
       <button class="sub-btn danger" id="dDel">この記録を消す</button>`);
     $('cl').onclick = closeSheet;
     $('dA').onclick = (e) => { const b = e.target.closest('[data-a]'); if (!b) return; a = +b.dataset.a; $('dA').querySelectorAll('button').forEach(z => z.classList.toggle('on', z === b)); };
-    $('dSave').onclick = async () => { const d = $('dDate').value, tm = $('dTime').value; if (!d || !tm) { toast('日付と時刻を入れてください'); return; } const { ml, ...rest } = x; if (a !== bandOf(x)) { delete rest.pname; delete rest.pml; } await put('drinks', { ...rest, date: d, time: tm, band: a }); await loadAll(); closeSheet(); render(); toast('直しました'); };
+    $('dSave').onclick = async () => { const d = $('dDate').value, tm = $('dTime').value; if (!d || !tm) { toast('日付と時刻を入れてください'); return; } const { ml, band, ...rest } = x; if (a !== bandOf(x)) { delete rest.pname; delete rest.pml; } await put('drinks', { ...rest, date: d, time: tm, size: a }); await loadAll(); closeSheet(); render(); toast('直しました'); };
     $('dDel').onclick = async () => { if (!confirm(`${md(x.date)} ${hmShow(x.time)} の記録を消しますか？`)) return; await del('drinks', x.id); await loadAll(); closeSheet(); render(); toast('消しました'); };
   }
 
@@ -449,11 +450,12 @@
       try {
         const j = JSON.parse(await f.text());
         if (!j || j.app !== 'hostis') { toast('このアプリのバックアップではありません'); return; }
-        const okD = (x) => x && typeof x.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && /^\d{2}:\d{2}$/.test(x.time) && (BANDS.includes(x.band) || OLD_ML.includes(x.ml));
+        const okD = (x) => x && typeof x.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && /^\d{2}:\d{2}$/.test(x.time) && (BANDS.includes(x.size) || OLD_BANDS.includes(x.band) || OLD_ML.includes(x.ml));
         const okS = (x) => x && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && (x.skip === true || (Number.isInteger(x.score) && x.score >= 0 && x.score <= 100));
         let n = 0;
         // 同じ記録はそのまま上書き（取りこんだ側を採用）、ない記録は足す
-        for (const x of (j.drinks || []).filter(okD)) { const nd = BANDS.includes(x.band) ? { id: x.id, date: x.date, time: x.time, band: x.band, createdAt: x.createdAt || Date.now() } : { id: x.id, date: x.date, time: x.time, ml: x.ml, createdAt: x.createdAt || Date.now() };
+        for (const x of (j.drinks || []).filter(okD)) { const nd = { id: x.id, date: x.date, time: x.time, createdAt: x.createdAt || Date.now() };
+          if (BANDS.includes(x.size)) nd.size = x.size; else if (OLD_BANDS.includes(x.band)) nd.band = x.band; else nd.ml = x.ml;
           if (typeof x.pname === 'string' && x.pname && Number.isInteger(x.pml) && x.pml > 0) { nd.pname = x.pname.slice(0, 40); nd.pml = x.pml; }
           await put('drinks', nd); n++; }
         // よく飲むもの：同じidは取りこんだ側、ないものは足す

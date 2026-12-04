@@ -163,7 +163,7 @@
 <script>
 (() => {
   'use strict';
-  const APP_VERSION = '1.3.0';
+  const APP_VERSION = '1.4.0';
   const DB_NAME = 'hostis-db', PREF = 'hostis.prefs';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -339,27 +339,42 @@
     $('view').querySelectorAll('.today-list .row').forEach(r => r.onclick = () => openDrink(drinks.find(x => x.id === r.dataset.id)));
   }
 
+  // 日ごとの履歴：コーヒーか睡眠スコアのどちらかがある日をすべて（スコアがなくても見られる）
+  function histDays() {
+    const dates = new Set([...drinks.map(x => x.date), ...sleeps.map(x => x.date)]);
+    return [...dates].sort().reverse().map(date => {
+      const list = drinksOf(date), sl = sleepOf(date);
+      return { date, list, last: list.length ? list[list.length - 1].time : null, score: sl && !sl.skip && Number.isFinite(sl.score) ? sl.score : null, skip: !!(sl && sl.skip) };
+    });
+  }
   function renderAna() {
-    const ds = days();
-    if (ds.length < 1) { $('view').innerHTML = `<div class="card verdict n"><div class="k">判定</div><div class="big">まだ材料がありません</div><div class="why">コーヒーを記録して、次の朝に睡眠スコアを入れてください。数日ぶんたまると、カフェインが敵か味方かが見えてきます。</div></div>`; return; }
-    const line = findLine(ds), all = avg(ds);
-    let verdict;
-    if (line && line.diff >= 5) verdict = `<div class="card verdict h"><div class="k">判定：Hostis（敵）</div><div class="big">${line.h}時以降のコーヒーは<br>敵かもしれません</div>
-      <div class="why">${line.h}時以降に飲んだ日は平均 <b>${Math.round(line.a)}点</b>（${line.na}日）、それより前に切り上げた日・飲まない日は平均 <b>${Math.round(line.b)}点</b>（${line.nb}日）。差は ${Math.round(line.diff)}点です。</div></div>`;
-    else if (line) verdict = `<div class="card verdict a"><div class="k">判定：Amicus（味方）</div><div class="big">いまのところ<br>大きな差は出ていません</div>
-      <div class="why">いちばん差が出た区切りでも、${line.h}時以降に飲んだ日は平均 ${Math.round(line.a)}点、それより前は ${Math.round(line.b)}点（差 ${Math.round(line.diff)}点）です。</div></div>`;
-    else verdict = `<div class="card verdict n"><div class="k">判定</div><div class="big">もう少し記録をためましょう</div><div class="why">「遅めに飲んだ日」と「早めに切り上げた日」がそれぞれ2日以上たまると、境目の時刻が出ます。いまの平均は ${Math.round(all)}点（${ds.length}日）。</div></div>`;
-    const bars = (defs) => defs.map(b => { const g = ds.filter(b.f); if (!g.length) return ''; const a = avg(g); const cls = a < all - 4 ? 'lo' : a > all + 4 ? 'hi' : '';
-      return `<div class="bk"><span class="l">${b.l}</span><div class="bar"><i class="${cls}" style="width:${Math.max(4, a)}%"></i></div><span class="v">${Math.round(a)}点<small>${g.length}日</small></span></div>`; }).join('');
-    const shown = histAll ? ds : ds.slice(0, 10);
-    $('view').innerHTML = verdict + `
-      <div class="card"><div class="k">最後に飲んだ時刻と、その夜の睡眠スコア（平均）</div>${bars(BUCKETS)}
-        <div class="note">緑は全体の平均（${Math.round(all)}点）より高い区切り、赤は低い区切りです。</div></div>
-      <div class="card"><div class="k">1日に飲んだ量と、その夜の睡眠スコア（平均）</div>${bars(AMT_BUCKETS)}</div>
-      <div class="card hist"><div class="k">日ごとの記録（${ds.length}日）</div>
-        ${shown.map(d => `<div class="row" data-date="${d.date}"><span class="d">${md(d.date)}</span><span class="info">${d.list.length ? `${totalLabel(d.list)}<small>最後 ${hmShow(d.last)}・${d.list.length}杯</small>` : '飲まない日'}</span><span class="sc ${d.score < all - 4 ? 'lo' : d.score > all + 4 ? 'hi' : ''}">${d.score}</span></div>`).join('')}
-        ${ds.length > 10 ? `<button class="more-btn" id="moreBtn">${histAll ? '最近の10日だけにする' : `すべて見る（${ds.length}日）`}</button>` : ''}
-      </div>`;
+    const ds = days(), hs = histDays();
+    const all = ds.length ? avg(ds) : null;
+    let top = '';
+    if (!ds.length) top = `<div class="card verdict n"><div class="k">判定</div><div class="big">${hs.length ? '睡眠スコアがまだありません' : 'まだ材料がありません'}</div><div class="why">コーヒーを記録して、次の朝に睡眠スコアを入れてください。数日ぶんたまると、カフェインが敵か味方かが見えてきます。下の履歴の日付をタップすると、あとからスコアを入れられます。</div></div>`;
+    else {
+      const line = findLine(ds);
+      if (line && line.diff >= 5) top = `<div class="card verdict h"><div class="k">判定：Hostis（敵）</div><div class="big">${line.h}時以降のコーヒーは<br>敵かもしれません</div>
+        <div class="why">${line.h}時以降に飲んだ日は平均 <b>${Math.round(line.a)}点</b>（${line.na}日）、それより前に切り上げた日・飲まない日は平均 <b>${Math.round(line.b)}点</b>（${line.nb}日）。差は ${Math.round(line.diff)}点です。</div></div>`;
+      else if (line) top = `<div class="card verdict a"><div class="k">判定：Amicus（味方）</div><div class="big">いまのところ<br>大きな差は出ていません</div>
+        <div class="why">いちばん差が出た区切りでも、${line.h}時以降に飲んだ日は平均 ${Math.round(line.a)}点、それより前は ${Math.round(line.b)}点（差 ${Math.round(line.diff)}点）です。</div></div>`;
+      else top = `<div class="card verdict n"><div class="k">判定</div><div class="big">もう少し記録をためましょう</div><div class="why">「遅めに飲んだ日」と「早めに切り上げた日」がそれぞれ2日以上たまると、境目の時刻が出ます。いまの平均は ${Math.round(all)}点（${ds.length}日）。</div></div>`;
+      const bars = (defs) => defs.map(b => { const g = ds.filter(b.f); if (!g.length) return ''; const a = avg(g); const cls = a < all - 4 ? 'lo' : a > all + 4 ? 'hi' : '';
+        return `<div class="bk"><span class="l">${b.l}</span><div class="bar"><i class="${cls}" style="width:${Math.max(4, a)}%"></i></div><span class="v">${Math.round(a)}点<small>${g.length}日</small></span></div>`; }).join('');
+      top += `
+        <div class="card"><div class="k">最後に飲んだ時刻と、その夜の睡眠スコア（平均）</div>${bars(BUCKETS)}
+          <div class="note">緑は全体の平均（${Math.round(all)}点）より高い区切り、赤は低い区切りです。</div></div>
+        <div class="card"><div class="k">1日に飲んだ量と、その夜の睡眠スコア（平均）</div>${bars(AMT_BUCKETS)}</div>`;
+    }
+    const shown = histAll ? hs : hs.slice(0, 14);
+    const scoreCell = (d) => d.score != null ? `<span class="sc ${all != null && d.score < all - 4 ? 'lo' : all != null && d.score > all + 4 ? 'hi' : ''}">${d.score}</span>`
+      : `<span class="sc none">${d.skip ? '記録しない' : d.date === logicalToday() ? '今夜' : 'スコア未入力'}</span>`;
+    $('view').innerHTML = top + (hs.length ? `
+      <div class="card hist"><div class="k">日ごとの記録（${hs.length}日）</div>
+        ${shown.map(d => `<div class="row" data-date="${d.date}"><span class="d">${md(d.date)}</span><span class="info">${d.list.length ? `${totalLabel(d.list)}<small>最後 ${hmShow(d.last)}・${d.list.length}杯</small>` : '飲まない日'}</span>${scoreCell(d)}</div>`).join('')}
+        ${hs.length > 14 ? `<button class="more-btn" id="moreBtn">${histAll ? '最近の14日だけにする' : `すべて見る（${hs.length}日）`}</button>` : ''}
+        <div class="note">日付をタップすると、その日のコーヒーと睡眠スコアを見たり直したりできます。</div>
+      </div>` : '');
     const mb = $('moreBtn'); if (mb) mb.onclick = () => { histAll = !histAll; renderAna(); };
     $('view').querySelectorAll('.hist .row').forEach(r => r.onclick = () => openDay(r.dataset.date));
   }
